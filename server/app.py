@@ -78,9 +78,10 @@ async def model_download(tier: str):
     if tier not in model_manager.TIERS:
         raise HTTPException(400, f"Unknown tier '{tier}'")
     # already downloaded? just select it
-    for m in model_manager.list_local_models():
-        if f"-{tier}-" in m["name"] or f"-{tier}." in m["name"]:
-            model_manager.set_selection(m["path"])
+    existing = model_manager.find_local_model(tier)
+    if existing:
+        model_manager.set_selection(existing["path"])
+        return {"status": "already_downloaded", "path": existing["path"]}
             return {"status": "already_downloaded", "path": m["path"]}
     prog = model_manager.download_progress()
     if not prog["done"] and prog["tier"] == tier:
