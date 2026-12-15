@@ -175,6 +175,19 @@ def list_local_models() -> list:
         return []
 
 
+def find_local_model(tier_id: str) -> Optional[dict]:
+    """Return the first local GGUF matching a tier's filename patterns, or None."""
+    info = TIERS.get(tier_id)
+    if not info:
+        return None
+    patterns = info["match"]
+    for m in list_local_models():
+        name_lower = m["name"].lower()
+        if any(p in name_lower for p in patterns):
+            return m
+    return None
+
+
 def tier_status() -> dict:
     """tier_id -> {label, size_gb, downloaded, active, roles, min_vram_gb, n_ctx} for the UI picker."""
     local = {m["name"].lower() for m in list_local_models()}
@@ -182,7 +195,7 @@ def tier_status() -> dict:
     sel = active and os.path.basename(active).lower()
     out = {}
     for tier_id, info in TIERS.items():
-        downloaded = any(all(m in name for m in info["match"]) for name in local)
+        downloaded = any(any(m in name for m in info["match"]) for name in local)
         active_match = False
         if sel and downloaded:
             active_match = any(m in sel for m in info["match"])
@@ -230,24 +243,34 @@ def download_tier(tier_id: str, progress_cb: Optional[Callable[[float], None]] =
         _DOWNLOADING.update(tier=tier_id, progress=0.0, error=None, done=False)
     try:
         from huggingface_hub import hf_hub_download
+        from tqdm.auto import tqdm as _BaseTqdm
 
         filename = _pick_gguf_file(repo, TIERS[tier_id]["quant"])
 
-        def hook(progress) -> None:
-            try:
-                frac = progress.fraction_completed if hasattr(progress, "fraction_completed") else 0.0
-            except Exception:
-                frac = 0.0
-            _DOWNLOADING["progress"] = frac
-            if progress_cb:
-                progress_cb(frac)
+        class _ProgressTqdm(_BaseTqdm):
+            def __init__(self, *args, **kwargs):
+                kwargs.pop("name", None)
+                kwargs["disable"] = True
+                self._total_bytes = kwargs.get("total") or 0
+                self._done_bytes = kwargs.get("initial") or 0
+                super().__init__(*args, **kwargs)
+
+            def update(self, n=1):
+                if n:
+                    self._done_bytes += n
+                total = self.total or self._total_bytes
+                if total and total > 0:
+                    frac = min(1.0, max(0.0, self._done_bytes / total))
+                    _DOWNLOADING["progress"] = round(frac, 4)
+                    if progress_cb:
+                        progress_cb(frac)
+                return super().update(n)
 
         path = hf_hub_download(
             repo_id=repo,
             filename=filename,
             local_dir=settings.models_dir,
-            resume_download=True,
-            tqdm_class=None,
+            tqdm_class=_ProgressTqdm,
         )
         set_selection(path)
         _DOWNLOADING.update(progress=1.0, done=True)
