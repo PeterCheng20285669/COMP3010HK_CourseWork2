@@ -11,13 +11,14 @@ echo "  ----------------------------------------"
 PY=""
 for c in python3 python; do
     if command -v "$c" >/dev/null 2>&1; then
-        v="$("$c" --version 2>&1 | grep -oE 'Python 3\.[0-9]+' || true)"
-        if [ -n "$v" ]; then PY="$c"; break; fi
+        if "$c" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >/dev/null 2>&1; then
+            PY="$c"; break
+        fi
     fi
 done
 if [ -z "$PY" ]; then
-    echo "  [X] Python 3 not found. Install python3 (https://www.python.org/downloads/)"
-    echo "      or via brew: brew install python"
+    echo "  [X] Python 3.11+ not found (required by matplotlib>=3.11.2)."
+    echo "      Install from https://www.python.org/downloads/ or via brew: brew install python"
     exit 1
 fi
 echo "  [ok] $("$PY" --version)"
@@ -88,7 +89,11 @@ if ! "$VPY" -c "import llama_cpp" >/dev/null 2>&1; then
     fi
 else
     echo "  [ok] AI engine present"
-    [ -f "$MARKER" ] || touch "$MARKER"
+    # Never fabricate the CUDA marker on an existing install; remove any stale marker if CUDA is absent.
+    if ! (command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1 \
+        && "$VPY" -c "import ctypes; ctypes.CDLL('libcuda.so.1')" >/dev/null 2>&1); then
+        rm -f "$MARKER"
+    fi
 fi
 
 # 5. offline self-test
