@@ -1,4 +1,22 @@
-import os
+# ---- Local LLM Engine (llama.cpp) ----
+# Options: auto | llama | stub
+FORTIS_LLM_BACKEND=auto
+# Auto-selected by hardware if unset (0.8b, 2b, 4b, 3b-llama, 1.5b-coder, 3b-coder, 8b-llama, 7b-coder, 7b-r1)
+FORTIS_MODEL_TIER=auto
+FORTIS_N_CTX=8192
+# -1 = auto-detect GPU offload layers; 0 = CPU-only
+FORTIS_N_GPU_LAYERS=-1
+
+# ---- Embeddings & Context Budgets ----
+EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+MAX_CONTEXT_TOKENS=6000
+
+# ---- RAG Pipeline ----
+# basic = dense-only; standard = + hybrid BM25/RRF, chunk enrichment, heuristic condensation;
+# full = + LLM condensation and cross-encoder reranking (auto-disabled below 8GB RAM).
+RAG_LEVEL=standard
+RERANK_BACKEND=sentence-transformers
+# RERANK_MODEL=BAAI/bge-reranker-baseimport os
 import sys
 
 _ALLOWED_ENV_KEYS = frozenset(
