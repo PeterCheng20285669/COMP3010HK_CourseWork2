@@ -17,13 +17,13 @@ Write-Host "  ----------------------------------------" -ForegroundColor DarkGra
 $py = $null
 foreach ($c in @("python", "py")) {
     try {
-        $v = & $c --version 2>$null
-        if ($v -match "Python 3\.(1[0-4]|[0-9])") { $py = $c; break }
+        & $c -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" 2>$null
+        if ($LASTEXITCODE -eq 0) { $py = $c; break }
     } catch {}
 }
 if (-not $py) {
     Write-Host ""
-    Write-Host "  [X] Python 3.10+ not found." -ForegroundColor Red
+    Write-Host "  [X] Python 3.11+ not found (required by matplotlib>=3.11.2)." -ForegroundColor Red
     Write-Host "      Install it from https://www.python.org/downloads/" -ForegroundColor Yellow
     Write-Host "      IMPORTANT: tick 'Add python.exe to PATH' in the installer." -ForegroundColor Yellow
     Read-Host "  Press Enter to exit"
@@ -131,7 +131,15 @@ if ($LASTEXITCODE -ne 0) {
     }
 } else {
     Write-Host "  [ok] AI engine present"
-    if (-not (Test-Path $marker)) { New-Item -ItemType File -Path $marker -Force | Out-Null }
+    # Never fabricate the CUDA marker on an existing install; remove any stale marker if no NVIDIA GPU is present.
+    $hasNvidia = $false
+    try {
+        $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+        if ($smi) { & nvidia-smi -L | Out-Null; if ($LASTEXITCODE -eq 0) { $hasNvidia = $true } }
+    } catch {}
+    if (-not $hasNvidia -and (Test-Path $marker)) {
+        Remove-Item -Path $marker -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # 5. offline self-test (fast, no model download)
