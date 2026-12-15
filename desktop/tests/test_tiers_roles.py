@@ -133,7 +133,7 @@ def test_current_tier_and_tier_status_with_fake_files(temp_models_dir, monkeypat
 
 
 def test_tier_status_matches_unsloth_filenames(temp_models_dir, monkeypatch):
-    from engine.model_manager import current_tier, set_selection
+    from engine.model_manager import current_tier, tier_status, set_selection
     
     filenames_and_expected_tiers = [
         ("Llama-3.1-8B-Q3_K_M-GGUF.gguf", "8b-llama"),
@@ -153,6 +153,9 @@ def test_tier_status_matches_unsloth_filenames(temp_models_dir, monkeypatch):
             f.write(b"fake gguf")
         set_selection(filepath)
         assert current_tier() == expected_tier, f"Expected {expected_tier} for {filename}"
+        status = tier_status()
+        assert status[expected_tier]["downloaded"] is True, f"tier_status downloaded failed for {filename}"
+        assert status[expected_tier]["active"] is True, f"tier_status active failed for {filename}"
         os.remove(filepath)
 
 
@@ -422,5 +425,49 @@ def test_model_select_sets_n_ctx_from_tier(monkeypatch):
         assert data["status"] == "selected"
     
     assert captured_n_ctx.get("n_ctx") == 12288
+
+    def test_download_tier_tracks_progress_without_resume_download(temp_models_dir):
+    from engine import model_manager
+
+    seen_kwargs = {}
+    progress_updates = []
+
+    def fake_hf_hub_download(**kwargs):
+        seen_kwargs.update(kwargs)
+        tqdm_cls = kwargs.get("tqdm_class")
+        assert tqdm_cls is not None
+        with tqdm_cls(total=1000, name="test-download") as pbar:
+            pbar.update(250)
+            pbar.update(500)
+        out_path = os.path.join(temp_models_dir, "Qwen3.5-4B-Q4_K_M.gguf")
+        with open(out_path, "wb") as f:
+            f.write(b"fake gguf")
+        return out_path
+
+    with patch("engine.model_manager._pick_gguf_file", return_value="Qwen3.5-4B-Q4_K_M.gguf"), \
+         patch("huggingface_hub.hf_hub_download", side_effect=fake_hf_hub_download):
+        result = model_manager.download_tier("4b", progress_cb=progress_updates.append)
+
+    assert os.path.isfile(result)
+    assert "resume_download" not in seen_kwargs
+    assert progress_updates == [0.25, 0.75]
+    assert model_manager.download_progress()["progress"] == 1.0
+    assert model_manager.download_progress()["done"] is True
+
+
+def test_model_download_endpoint_detects_existing_uppercase_tier(temp_models_dir):
+    from fastapi.testclient import TestClient
+    from server.app import app
+
+    fake_4b = os.path.join(temp_models_dir, "Qwen3.5-4B-Q4_K_M.gguf")
+    with open(fake_4b, "wb") as f:
+        f.write(b"fake 4b")
+
+    with TestClient(app) as client:
+        resp = client.post("/api/model/download/4b")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "already_downloaded"
+        assert data["path"] == fake_4b
     
     settings.n_ctx = original_n_ctx
