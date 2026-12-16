@@ -100,6 +100,13 @@ def _ram_gb() -> float:
             stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
             ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat))
             return stat.ullTotalPhys / (1024 ** 3)
+        elif platform.system() == "Darwin":
+            out = subprocess.run(
+                ["sysctl", "-n", "hw.memsize"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if out.returncode == 0 and out.stdout.strip():
+                return int(out.stdout.strip()) / (1024 ** 3)
         else:
             with open("/proc/meminfo") as f:
                 for line in f:
