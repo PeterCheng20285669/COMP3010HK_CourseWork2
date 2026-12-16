@@ -383,3 +383,19 @@ def test_model_status_endpoint_exposes_hardware_fields():
         assert key in data
     assert hw["offload"] in ("full", "partial", "cpu", "unknown")
     assert hw["backend_wheel"] in ("cuda", "cpu", "none")
+
+def test_ram_gb_darwin_uses_sysctl(monkeypatch):
+    from engine import hardware
+
+    monkeypatch.setattr(hardware.platform, "system", lambda: "Darwin")
+
+    class FakeCompleted:
+        returncode = 0
+        stdout = str(32 * (1024 ** 3)) + "\n"
+
+    def fake_run(cmd, **kwargs):
+        assert cmd == ["sysctl", "-n", "hw.memsize"]
+        return FakeCompleted()
+
+    monkeypatch.setattr(hardware.subprocess, "run", fake_run)
+    assert hardware._ram_gb() == pytest.approx(32.0)
