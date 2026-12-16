@@ -179,7 +179,11 @@ def main() -> None:
 
     health_ok = False
     health_error = None
-    for _ in range(50):
+    deadline = time.monotonic() + 180.0
+    while time.monotonic() < deadline:
+        if not _server_thread.is_alive():
+            health_error = "Server thread exited before becoming ready."
+            break
         try:
             urllib.request.urlopen(app_url + "/health", timeout=1)
             health_ok = True
