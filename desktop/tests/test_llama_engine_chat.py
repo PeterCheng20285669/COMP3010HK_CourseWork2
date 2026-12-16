@@ -20,7 +20,7 @@ class _FakeLLM:
         self._record = record
 
     def create_chat_completion(self, messages, max_tokens, temperature, stop, stream=False):
-        self._record.append({"max_tokens": max_tokens, "temperature": temperature, "stream": stream})
+        self._record.append({"max_tokens": max_tokens, "temperature": temperature, "stop": stop, "stream": stream})
         return {"choices": [{"message": {"content": "ok"}}]}
 
 
@@ -74,3 +74,30 @@ def test_reasoning_fences_are_stripped(fake_model):
     llama_engine._STATE["model"] = _ReasoningLLM()
     out = asyncio.run(llama_engine.chat([{"role": "user", "content": "hi"}]))
     assert out == "The answer is 42."
+
+def test_stop_tokens_exclude_think_close(fake_model):
+    asyncio.run(llama_engine.chat([{"role": "user", "content": "hi"}]))
+    assert THINK_CLOSE not in fake_model[0]["stop"]
+
+
+def test_chat_stream_strips_split_reasoning_tags(fake_model):
+    chunks = [
+        {"choices": [{"delta": {"content": "<thi"}}]},
+        {"choices": [{"delta": {"content": "nk>secret reasoning</thi"}}]},
+        {"choices": [{"delta": {"content": "nk>Final answer."}}]},
+    ]
+
+    class _StreamLLM:
+        def create_chat_completion(self, messages, max_tokens, temperature, stop, stream=False):
+            assert THINK_CLOSE not in stop
+            return iter(chunks)
+
+    llama_engine._STATE["model"] = _StreamLLM()
+
+    async def _collect():
+        out = []
+        async for piece in llama_engine.chat_stream([{"role": "user", "content": "hi"}]):
+            out.append(piece)
+        return "".join(out)
+
+    assert asyncio.run(_collect()) == "Final answer."
