@@ -28,7 +28,7 @@ _STATE: dict = {
     "offload_level": None,
 }
 
-_STOP_TOKENS = ["<|im_end|>", "</think>"]
+_STOP_TOKENS = ["<|im_end|>"]
 
 
 def current_model_path() -> Optional[str]:
@@ -283,11 +283,11 @@ def ensure_loaded() -> None:
 
 
 def _clean(text: str) -> str:
-    """Strips reasoning fences if a model emits them despite chat templating."""
+    """Strips <think>...</think> reasoning blocks if a model emits them."""
     if "</think>" in text:
-        text = text.split("</think>")[-1]
-    if text.strip().startswith("</think>") and "</think>" in text:
-        text = text.split("</think>", 1)[1]
+        text = text.rsplit("</think>", 1)[-1]
+    elif "<think>" in text:
+        text = text.split("<think>", 1)[0]
     return text.strip()
 
 
@@ -348,30 +348,48 @@ async def chat_stream(
     def run():
         try:
             stream = _complete(llm, messages, temperature, 2048, stream=True)
-            in_reasoning = False
+            in_think = False
+            buf = ""
             for part in stream:
                 delta = part["choices"][0].get("delta", {})
                 piece = delta.get("content") or ""
-                reasoning = delta.get("reasoning_content") or ""
-                if piece and "</think>" in piece:
-                    piece = piece.split("</think>")[-1]
-                if piece:
-                    loop.call_soon_threadsafe(queue.put_nowait, ("t", piece))
-                elif reasoning and not in_reasoning:
-                    in_reasoning = True  # suppress reasoning from the UI stream
+                if not piece:
+                    continue  # suppress delta["reasoning_content"] from UI stream
+                buf += piece
+                while buf:
+                    if in_think:
+                        end_idx = buf.find("</think>")
+                        if end_idx != -1:
+                            buf = buf[end_idx + len("</think>"):]
+                            in_think = False
+                            continue
+                        if len(buf) > len("</think>"):
+                            buf = buf[-(len("</think>") - 1):]
+                        break
+                    else:
+                        start_idx = buf.find("<think>")
+                        if start_idx != -1:
+                            emit = buf[:start_idx]
+                            if emit:
+                                loop.call_soon_threadsafe(queue.put_nowait, ("t", emit))
+                            buf = buf[start_idx + len("<think>"):]
+                            in_think = True
+                            continue
+                        hold = 0
+                        for k in range(min(len(buf), len("<think>") - 1), 0, -1):
+                            if "<think>".startswith(buf[-k:]):
+                                hold = k
+                                break
+                        emit = buf[:len(buf) - hold] if hold else buf
+                        if emit:
+                            loop.call_soon_threadsafe(queue.put_nowait, ("t", emit))
+                        buf = buf[len(buf) - hold:] if hold else ""
+                        break
+            if buf and not in_think:
+                loop.call_soon_threadsafe(queue.put_nowait, ("t", buf))
             loop.call_soon_threadsafe(queue.put_nowait, ("done", ""))
         except Exception as e:
             loop.call_soon_threadsafe(queue.put_nowait, ("error", str(e)))
-
-    threading.Thread(target=run, daemon=True).start()
-    while True:
-        kind, payload = await queue.get()
-        if kind == "t":
-            yield payload
-        elif kind == "error":
-            raise RuntimeError(payload)
-        else:
-            break
 
 
 def _is_cuda_oom_error(e: Exception) -> bool:
