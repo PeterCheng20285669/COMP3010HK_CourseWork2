@@ -30,6 +30,7 @@ os.environ["DB_PATH"] = os.path.join(_tmp, "engagements.sqlite3")
 os.environ["CHROMA_PERSIST_DIR"] = os.path.join(_tmp, "chroma")
 os.environ["UPLOAD_DIR"] = os.path.join(_tmp, "uploads")
 os.environ["REPORT_DIR"] = os.path.join(_tmp, "reports")
+os.environ["MODELS_DIR"] = os.path.join(_tmp, "models")
 os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:1"  # deliberately unreachable
 os.environ["HIERARCHICAL_THRESHOLD_TOKENS"] = "200"
 os.environ["MAP_BATCH_TOKENS"] = "80"
@@ -37,3 +38,11 @@ os.environ["RAG_LEVEL"] = "standard"
 os.environ["RERANK_BACKEND"] = "none"
 
 import pytest  # noqa: E402
+
+@pytest.fixture(autouse=True)
+def _default_non_stub_report_gate(monkeypatch):
+    """Tests monkeypatch the LLM directly and run on clean machines before any
+    GGUF is downloaded; tests that verify the stub gate explicitly override
+    is_stub_backend / _is_stub_backend to True."""
+    import core.report_intent as ri
+    monkeypatch.setattr(ri, "is_stub_backend", lambda: False)
