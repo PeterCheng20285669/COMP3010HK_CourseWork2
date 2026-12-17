@@ -6,6 +6,7 @@ browser when pywebview is not installed.
 import argparse
 import atexit
 import os
+import html
 import sys
 import tempfile
 import threading
@@ -107,7 +108,7 @@ pre {{ background: #0f0f1a; padding: 15px; border-radius: 6px; overflow-x: auto;
 <body>
 <h1>Fortis Server Failed to Start</h1>
 <p>The local server could not be reached. Please check the console for details or re-run the setup.</p>
-<pre>{message}</pre>
+<pre>{html.escape(message)}</pre>
 </body>
 </html>"""
     try:
@@ -141,7 +142,7 @@ def _inject_external_link_handler(window) -> None:
         if (!href) return;
         if (href.startsWith('http://') || href.startsWith('https://')) {
             e.preventDefault();
-            fetch('/open-external', {
+            fetch('/api/open-external', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({url: href})
