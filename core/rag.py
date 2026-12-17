@@ -51,17 +51,25 @@ def build_context_block(engagement_id: str, query: str) -> str:
     if settings.rag_level == "basic":
         user_hits = vectorstore.query_user_documents(engagement_id, query, settings.top_k_user_doc)
         framework_hits = vectorstore.query_frameworks(query, settings.top_k_framework)
-    else:
-        from .rerank import rerank
-
+    elif settings.rag_level == "standard":
         user_hits = vectorstore.query_user_documents_hybrid(
             engagement_id, query, settings.top_k_user_doc, settings.rerank_candidate_multiplier
         )
         framework_hits = vectorstore.query_frameworks_hybrid(
             query, settings.top_k_framework, settings.rerank_candidate_multiplier
         )
-        user_hits = rerank(query, user_hits, settings.top_k_user_doc)
-        framework_hits = rerank(query, framework_hits, settings.top_k_framework)
+    else:  # "full": over-fetch RRF candidates so cross-encoder reranking actually runs
+        from .rerank import rerank
+
+        mult = max(1, settings.rerank_candidate_multiplier)
+        user_candidates = vectorstore.query_user_documents_hybrid(
+            engagement_id, query, settings.top_k_user_doc * mult, candidate_multiplier=1
+        )
+        framework_candidates = vectorstore.query_frameworks_hybrid(
+            query, settings.top_k_framework * mult, candidate_multiplier=1
+        )
+        user_hits = rerank(query, user_candidates, settings.top_k_user_doc)
+        framework_hits = rerank(query, framework_candidates, settings.top_k_framework)
 
     parts = []
     if user_hits:
