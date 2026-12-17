@@ -104,8 +104,10 @@ def rerank(query: str, hits: list, top_k: int) -> list:
     global _RERANK_FAILURES
     if not is_available():
         return hits[:top_k]
-    if len(hits) <= top_k:
-        return hits
+    if not is_available():
+        return hits[:top_k]
+    if len(hits) <= 1 or top_k <= 0:
+        return hits[:top_k]
     if _RERANK_FAILURES >= _RERANK_MAX_FAILURES:
         return hits[:top_k]
     try:
