@@ -245,3 +245,48 @@ def test_chunk_text_enriched_handles_hostile_sheet_input_fast():
     assert elapsed < 5.0
     assert chunks
     assert chunks[0].startswith("[From evil.csv]")
+
+def test_standard_level_skips_cross_encoder_rerank(monkeypatch):
+    def _no_rerank(*args, **kwargs):
+        raise AssertionError("rerank must not run at rag_level=standard")
+
+    monkeypatch.setattr(vectorstore, "query_user_documents_hybrid", lambda *a, **k: [_canned_user_hit()])
+    monkeypatch.setattr(vectorstore, "query_frameworks_hybrid", lambda *a, **k: [_canned_framework_hit()])
+    monkeypatch.setattr("core.rerank.rerank", _no_rerank)
+    monkeypatch.setattr(config.settings, "rag_level", "standard")
+
+    block = rag.build_context_block("level-eng", "standard query")
+    assert "canned user text" in block
+
+
+def test_full_level_overfetches_candidates_for_rerank(monkeypatch):
+    from core import rerank
+
+    seen_hybrid = {}
+    seen_rerank = []
+
+    def fake_user_hybrid(engagement_id, query, top_k, candidate_multiplier=4):
+        seen_hybrid["user"] = (top_k, candidate_multiplier)
+        return [_canned_user_hit(f"u{i}") for i in range(top_k)]
+
+    def fake_fw_hybrid(query, top_k, candidate_multiplier=4, framework=None):
+        seen_hybrid["fw"] = (top_k, candidate_multiplier)
+        return [_canned_framework_hit(f"f{i}") for i in range(top_k)]
+
+    def fake_rerank(query, hits, top_k):
+        seen_rerank.append((len(hits), top_k))
+        return list(reversed(hits))[:top_k]
+
+    monkeypatch.setattr(vectorstore, "query_user_documents_hybrid", fake_user_hybrid)
+    monkeypatch.setattr(vectorstore, "query_frameworks_hybrid", fake_fw_hybrid)
+    monkeypatch.setattr(rerank, "rerank", fake_rerank)
+    monkeypatch.setattr(config.settings, "rag_level", "full")
+    monkeypatch.setattr(config.settings, "top_k_user_doc", 6)
+    monkeypatch.setattr(config.settings, "top_k_framework", 4)
+    monkeypatch.setattr(config.settings, "rerank_candidate_multiplier", 4)
+
+    block = rag.build_context_block("level-eng", "full query")
+    assert seen_hybrid["user"] == (24, 1)
+    assert seen_hybrid["fw"] == (16, 1)
+    assert seen_rerank == [(24, 6), (16, 4)]
+    assert "u23" in block  # highest-ranked after rerank reversal
