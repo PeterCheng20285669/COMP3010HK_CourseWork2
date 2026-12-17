@@ -186,3 +186,47 @@ def test_render_docx_zero_findings(zero_findings_report, tmp_path):
     
     assert result == str(output_path)
     assert output_path.exists()
+
+def test_finding_accepts_all_twelve_seeded_frameworks():
+    from core.frameworks import FRAMEWORK_NAMES
+
+    for fw in FRAMEWORK_NAMES:
+        f = Finding(
+            title="Test",
+            severity="Medium",
+            description="Desc",
+            evidence="Ev",
+            framework=fw,
+            control_id="TEST-1",
+            remediation="Fix",
+        )
+        assert f.framework == fw
+
+
+def test_finding_normalizes_framework_aliases_and_unknowns():
+    cases = [
+        ("MITRE ATT&CK", "MITRE_ATTACK"),
+        ("ISO 27001", "ISO_27001"),
+        ("NIST 800-53", "NIST_800-53"),
+        ("OWASP Top 10", "OWASP_TOP10"),
+        ("Unknown Framework XYZ", None),
+    ]
+    for raw, expected in cases:
+        f = Finding(
+            title="Test",
+            severity="Low",
+            description="Desc",
+            evidence="Ev",
+            framework=raw,
+            remediation="Fix",
+        )
+        assert f.framework == expected
+
+
+def test_analysis_prompts_include_all_seeded_frameworks():
+    from core.analysis import FLAT_SYSTEM_PROMPT, REDUCE_SYSTEM_PROMPT
+    from core.frameworks import FRAMEWORK_NAMES
+
+    for fw in FRAMEWORK_NAMES:
+        assert fw in FLAT_SYSTEM_PROMPT, f"{fw} missing from FLAT_SYSTEM_PROMPT"
+        assert fw in REDUCE_SYSTEM_PROMPT, f"{fw} missing from REDUCE_SYSTEM_PROMPT"
