@@ -94,3 +94,33 @@ def test_no_unsafe_model_output_insertion(index_html):
         assert "renderMd(" in after or "esc(" in after, \
             "assistant bubble innerHTML must come from renderMd/esc (sanitized markdown)"
     assert "esc(raw)" in script, "mermaid fallback must escape the raw source"
+
+def test_desktop_external_link_handler_targets_api_prefix():
+    from desktop.app import _inject_external_link_handler
+
+    captured = []
+
+    class _FakeWindow:
+        def evaluate_js(self, code):
+            captured.append(code)
+
+    _inject_external_link_handler(_FakeWindow())
+    assert len(captured) == 1
+    assert "'/api/open-external'" in captured[0]
+    assert "'/open-external'" not in captured[0]
+
+
+def test_open_external_endpoint_validates_scheme(monkeypatch):
+    from fastapi.testclient import TestClient
+    import server.app as server_mod
+
+    opened = []
+    monkeypatch.setattr(server_mod.webbrowser, "open", lambda url: opened.append(url))
+
+    with TestClient(server_mod.app) as client:
+        bad = client.post("/api/open-external", json={"url": "file:///C:/Windows/win.ini"})
+        assert bad.status_code == 400
+
+        ok = client.post("/api/open-external", json={"url": "https://attack.mitre.org/"})
+        assert ok.status_code == 200
+        assert ok.json()["status"] == "opened"
