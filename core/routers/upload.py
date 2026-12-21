@@ -48,14 +48,23 @@ async def upload_file(
     with open(save_path, "wb") as f:
         f.write(contents)
 
+def _cleanup() -> None:
+        try:
+            os.remove(save_path)
+        except OSError:
+            pass
+
     try:
         text = extract_text(save_path)
     except ValueError as e:
+        _cleanup()
         raise HTTPException(400, str(e))
     except Exception as e:
+        _cleanup()
         raise HTTPException(400, f"Could not parse file: {type(e).__name__}: {e}")
 
     if not text.strip():
+        _cleanup()
         raise HTTPException(422, "No extractable text found in this file.")
 
     display_name = _safe_disk_filename(_clean_filename(file.filename)) or file.filename
