@@ -107,6 +107,13 @@ async def report_progress():
     from core import progress
     return progress.snapshot()
 
+def _is_within_dir(target_path: str, allowed_dir: str) -> bool:
+    try:
+        real_base = os.path.realpath(allowed_dir)
+        real_target = os.path.realpath(target_path)
+        return os.path.commonpath([real_base, real_target]) == real_base
+    except ValueError:
+        return False
 
 class SelectRequest(BaseModel):
     tier: str = ""
@@ -128,7 +135,13 @@ async def model_select(req: SelectRequest):
                 break
         else:
             raise HTTPException(404, f"Tier '{req.tier}' is not downloaded yet.")
-    if not req.path or not os.path.isfile(req.path):
+    if not req.path:
+        raise HTTPException(404, "Model file not found.")
+    if not req.tier and not _is_within_dir(req.path, settings.models_dir):
+        raise HTTPException(403, "Model path must be inside the Fortis models directory.")
+    if not req.path.lower().endswith(".gguf"):
+        raise HTTPException(400, "Model file must be a .gguf file.")
+    if not os.path.isfile(req.path):
         raise HTTPException(404, "Model file not found.")
     basename = os.path.basename(req.path).lower()
     for tier_id, info in model_manager.TIERS.items():
@@ -173,16 +186,21 @@ async def open_external(req: OpenExternalRequest):
 
 @api.post("/open-path")
 async def open_path(req: dict):
-    path = req.get("path", "")
-    if not path or not os.path.exists(path):
+    path = (req.get("path") or "").strip()
+    if not path:
+        raise HTTPException(400, "Path is required")
+    if not _is_within_dir(path, settings.report_dir):
+        raise HTTPException(403, "Path must be inside the Fortis reports directory.")
+    real_path = os.path.realpath(path)
+    if not os.path.exists(real_path):
         raise HTTPException(404, "Path not found")
     try:
         if sys.platform == "win32":
-            os.startfile(path)  # type: ignore[attr-defined]
+            os.startfile(real_path)  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
-            subprocess.Popen(["open", path])
+            subprocess.Popen(["open", real_path])
         else:
-            subprocess.Popen(["xdg-open", path])
+            subprocess.Popen(["xdg-open", real_path])
         return {"status": "opened"}
     except Exception as e:
         raise HTTPException(500, str(e))
