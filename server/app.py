@@ -48,6 +48,19 @@ async def command(req: CommandRequest):
         raise HTTPException(400, "Not a recognized command. Try /engagements, /new-engagement, /use, /whoami, /close-engagement.")
     return {"text": reply}
 
+class IocRequest(BaseModel):
+    text: str = ""
+    engagement_id: str = ""
+
+@api.post("/ioc/extract")
+async def ioc_extract(req: IocRequest):
+    from core.ioc import extract_iocs, extract_engagement_iocs
+
+    if req.text.strip():
+        return {"iocs": extract_iocs(req.text)}
+    if req.engagement_id.strip():
+        return {"iocs": extract_engagement_iocs(req.engagement_id)}
+    raise HTTPException(400, "Provide either 'text' or 'engagement_id'.")
 
 # ---- model management ---------------------------------------------------------
 
