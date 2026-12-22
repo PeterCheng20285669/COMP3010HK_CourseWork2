@@ -12,7 +12,7 @@ from typing import Dict, List
 from . import vectorstore
 
 _URL_RE = re.compile(
-    r"\b(?:hxxps?|https?)://[^\s<>\"'`\])]+",
+    r"\b(?:hxxps?|https?)(?:\[:\]|:)//[^\s<>\"'`)]+",
     re.IGNORECASE,
 )
 _IPV4_RE = re.compile(
@@ -33,6 +33,8 @@ _DOMAIN_RE = re.compile(
 _IGNORED_EXTENSIONS = {
     "txt", "log", "pdf", "docx", "pptx", "xlsx", "csv", "json", "yaml", "yml",
     "xml", "html", "htm", "py", "js", "ts", "sh", "ps1", "bat", "exe", "dll",
+    "bin", "msi", "dmg", "pkg", "iso", "img", "elf", "so", "sys", "dat", "tmp",
+    "bak", "sql", "db", "php", "jsp", "asp", "aspx",
     "zip", "gz", "tar", "png", "jpg", "jpeg", "md", "ini", "cfg", "conf",
 }
 
