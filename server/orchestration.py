@@ -136,6 +136,8 @@ class Orchestrator:
             return self._close_active()
         if low.startswith("/report"):
             return self._report_cmd(t[len("/report"):])
+        if low.startswith("/ioc"):
+            return self._ioc_cmd(t[len("/ioc"):])
         return None
 
     def _report_cmd(self, body: str) -> str:
@@ -156,6 +158,17 @@ class Orchestrator:
         if "error" in result:
             return f"Report generation failed: {result['error']}"
         return format_report_reply(result, _is_stub_backend())
+
+    def _ioc_cmd(self, body: str) -> str:
+         from core.ioc import extract_iocs, extract_engagement_iocs, format_ioc_markdown
+
+         raw = body.strip()
+         if raw:
+            return format_ioc_markdown(extract_iocs(raw))
+         eng = self.active_engagement()
+         if not eng:
+            return "No active engagement. Provide text (`/ioc <log snippet>`) or select an engagement first."
+         return format_ioc_markdown(extract_engagement_iocs(eng["id"]))
 
     def _list_engagements(self) -> str:
         engagements = store.list_engagements()
