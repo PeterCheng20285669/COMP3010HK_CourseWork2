@@ -453,7 +453,8 @@ async function enhanceMermaid(container) {
 }
 
 /* ---------- engagements ---------- */
-async function loadEngagements() {
+async function loadEngagements(restore = true) {
+  const prevId = activeId;
   try {
     engagements = await api('/engagements');
     try {
@@ -462,7 +463,9 @@ async function loadEngagements() {
     } catch { activeId = null; }
     renderEngagements();
     updateComposerState();
-    await restoreChatHistory();
+    if (restore || activeId !== prevId) {
+      await restoreChatHistory();
+    }
   } catch (e) { status('Failed to load engagements: ' + e.message, true); }
 }
 
@@ -604,7 +607,7 @@ async function send() {
         body: JSON.stringify({ text }),
       });
       addMsg('assistant', r.text);
-      await loadEngagements(); await refreshFiles();
+      await loadEngagements(false); await refreshFiles();
     } catch (e) { addMsg('assistant', 'Error: ' + e.message); }
     busy = false;
     updateComposerState();
