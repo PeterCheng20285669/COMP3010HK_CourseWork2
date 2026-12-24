@@ -1,4 +1,4 @@
-<img width="160" height="153" alt="Fortis Logo" src="./server/static/655469572-8c417fd3-1622-4879-a2e4-f0bfe9040d3e.png" />
+<img width="410" height="153" alt="Fortis Logo" src="./server/static/655469572-8c417fd3-1622-4879-a2e4-f0bfe9040d3e.png" />
 
 # AI Cybersecurity Advisor — Desktop (Fortis)
 
