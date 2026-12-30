@@ -48,7 +48,7 @@ async def upload_file(
     with open(save_path, "wb") as f:
         f.write(contents)
 
-def _cleanup() -> None:
+    def _cleanup() -> None:
         try:
             os.remove(save_path)
         except OSError:
