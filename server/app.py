@@ -95,7 +95,6 @@ async def model_download(tier: str):
     if existing:
         model_manager.set_selection(existing["path"])
         return {"status": "already_downloaded", "path": existing["path"]}
-            return {"status": "already_downloaded", "path": m["path"]}
     prog = model_manager.download_progress()
     if not prog["done"] and prog["tier"] == tier:
         return {"status": "in_progress"}
