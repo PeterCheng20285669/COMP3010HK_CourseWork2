@@ -346,43 +346,52 @@ async def chat_stream(
     queue: asyncio.Queue = asyncio.Queue()
 
     def run():
+        open_tag = "<think>"
+        close_tag = "</think>"
         try:
             stream = _complete(llm, messages, temperature, 2048, stream=True)
+            buf = ""
             in_think = False
-            pending = ""
             for part in stream:
                 delta = part["choices"][0].get("delta", {})
                 piece = delta.get("content") or ""
                 if not piece:
                     continue
-                pending += piece
-                while pending:
+                buf += piece
+                while buf:
                     if in_think:
-                        end_idx = pending.find("</think>")
-                        if end_idx != -1:
-                            pending = pending[end_idx + len("</think>"):].lstrip()
+                        end = buf.find(close_tag)
+                        if end != -1:
+                            buf = buf[end + len(close_tag):]
                             in_think = False
-                        else:
-                            if len(pending) > len("</think>"):
-                                pending = pending[-(len("</think>") - 1):]
-                            break
-                    else:
-                        start_idx = pending.find("<think>")
-                        if start_idx != -1:
-                            before = pending[:start_idx]
-                            if before:
-                                loop.call_soon_threadsafe(queue.put_nowait, ("t", before))
-                            pending = pending[start_idx + len("<think>"):]
-                            in_think = True
-                        else:
-                            safe_len = len(pending) - (len("<think>") - 1)
-                            if safe_len > 0:
-                                emit = pending[:safe_len]
-                                pending = pending[safe_len:]
-                                loop.call_soon_threadsafe(queue.put_nowait, ("t", emit))
-                            break
-            if pending and not in_think:
-                loop.call_soon_threadsafe(queue.put_nowait, ("t", pending))
+                            continue
+                        buf = buf[-(len(close_tag) - 1):]
+                        break
+                    start = buf.find(open_tag)
+                    if start != -1:
+                        if start > 0:
+                            loop.call_soon_threadsafe(queue.put_nowait, ("t", buf[:start]))
+                        buf = buf[start + len(open_tag):]
+                        in_think = True
+                        continue
+                    stray_end = buf.find(close_tag)
+                    if stray_end != -1:
+                        buf = buf[stray_end + len(close_tag):]
+                        continue
+                    hold = 0
+                    for tag in (open_tag, close_tag):
+                        max_k = min(len(buf), len(tag) - 1)
+                        for k in range(max_k, 0, -1):
+                            if buf.endswith(tag[:k]):
+                                hold = max(hold, k)
+                                break
+                    emit = buf[:-hold] if hold else buf
+                    if emit:
+                        loop.call_soon_threadsafe(queue.put_nowait, ("t", emit))
+                    buf = buf[-hold:] if hold else ""
+                    break
+            if buf and not in_think:
+                loop.call_soon_threadsafe(queue.put_nowait, ("t", buf))
             loop.call_soon_threadsafe(queue.put_nowait, ("done", ""))
         except Exception as e:
             loop.call_soon_threadsafe(queue.put_nowait, ("error", str(e)))
@@ -396,17 +405,6 @@ async def chat_stream(
             raise RuntimeError(payload)
         else:
             break
-
-    threading.Thread(target=run, daemon=True).start()
-    while True:
-        kind, payload = await queue.get()
-        if kind == "t":
-            yield payload
-        elif kind == "error":
-            raise RuntimeError(payload)
-        else:
-            break
-
 
 def _is_cuda_oom_error(e: Exception) -> bool:
     text = str(e).lower()
