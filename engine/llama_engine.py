@@ -397,6 +397,16 @@ async def chat_stream(
         else:
             break
 
+    threading.Thread(target=run, daemon=True).start()
+    while True:
+        kind, payload = await queue.get()
+        if kind == "t":
+            yield payload
+        elif kind == "error":
+            raise RuntimeError(payload)
+        else:
+            break
+
 
 def _is_cuda_oom_error(e: Exception) -> bool:
     text = str(e).lower()
