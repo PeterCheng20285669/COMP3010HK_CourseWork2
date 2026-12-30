@@ -425,8 +425,12 @@ def test_model_select_sets_n_ctx_from_tier(monkeypatch):
         assert data["status"] == "selected"
     
     assert captured_n_ctx.get("n_ctx") == 12288
+    
+        settings.n_ctx = original_n_ctx
 
-    def test_download_tier_tracks_progress_without_resume_download(temp_models_dir):
+# ---- /api/model/download/{tier} -------------------------------------------
+    
+def test_download_tier_tracks_progress_without_resume_download(temp_models_dir):
     from engine import model_manager
 
     seen_kwargs = {}
@@ -469,5 +473,3 @@ def test_model_download_endpoint_detects_existing_uppercase_tier(temp_models_dir
         data = resp.json()
         assert data["status"] == "already_downloaded"
         assert data["path"] == fake_4b
-    
-    settings.n_ctx = original_n_ctx
