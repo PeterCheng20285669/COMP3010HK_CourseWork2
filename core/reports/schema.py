@@ -66,23 +66,7 @@ class Finding(BaseModel):
                 return raw
             key = re.sub(r"[^A-Z0-9]", "", raw.upper())
             return _FRAMEWORK_ALIASES.get(key)
-        return Nonefrom typing import Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
-
-SeverityLevel = Literal["Critical", "High", "Medium", "Low", "Informational"]
-FrameworkName = Literal["NIST_CSF", "OWASP_TOP10", "CIS_CONTROLS"]
-
-
-class Finding(BaseModel):
-    title: str
-    severity: SeverityLevel
-    description: str
-    evidence: str = Field(description="Quoted or paraphrased evidence from the source document")
-    source_file: Optional[str] = None
-    framework: Optional[FrameworkName] = None
-    control_id: Optional[str] = None
-    remediation: str
-
+        return None
 
 class SecurityReport(BaseModel):
     title: str
