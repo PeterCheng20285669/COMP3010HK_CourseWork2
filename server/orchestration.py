@@ -59,7 +59,8 @@ _REFUSAL_MARKERS = (
 )
 
 def _is_stub_backend() -> bool:
-    return is_stub_backend()
+    import core.report_intent as _ri
+    return _ri.is_stub_backend()
 
 
 def core_gate_message() -> str:
