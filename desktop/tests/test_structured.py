@@ -219,24 +219,20 @@ flowchart LR
 
 def test_orchestrator_report_intent_takes_priority(monkeypatch):
     from server.orchestration import Orchestrator
-    
-    def fake_generate_report_download(self, engagement_id, fmt, focus_text):
-        return {
-            "download_url": "/report/download/test.docx",
-            "findings_count": 1,
-            "overall_risk_rating": "Medium",
-            "engagement": {"client_name": "Test", "engagement_name": "Test"},
-        }
-    
-    monkeypatch.setattr(Orchestrator, "generate_report_download", fake_generate_report_download)
+
+    monkeypatch.setattr(
+        Orchestrator,
+        "generate_report",
+        lambda self, engagement_id, fmt, focus_text="": "Fake PDF report reply",
+    )
     monkeypatch.setattr("server.orchestration.store.get_active_engagement", lambda uid: {
         "id": "test-eng", "client_name": "Test", "name": "Test", "status": "active"
     })
     monkeypatch.setattr("server.orchestration.vectorstore.list_engagement_files", lambda eid: [])
-    
+
     orch = Orchestrator()
     result = orch.chat_turn("generate a pdf report", history=[])
-    
+
     assert result["kind"] == "report"
 
 
