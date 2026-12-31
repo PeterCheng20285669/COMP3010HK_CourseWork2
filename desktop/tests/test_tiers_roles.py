@@ -426,7 +426,7 @@ def test_model_select_sets_n_ctx_from_tier(monkeypatch):
     
     assert captured_n_ctx.get("n_ctx") == 12288
     
-        settings.n_ctx = original_n_ctx
+    settings.n_ctx = original_n_ctx
 
 # ---- /api/model/download/{tier} -------------------------------------------
     
