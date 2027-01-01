@@ -669,26 +669,48 @@ async function send() {
   busy = false;
   updateComposerState();
 }
-
 /* ---------- attachments ---------- */
-$('btn-attach').onclick = () => $('file-input').click();
+async function uploadFileBlob(blob, filename) {
+  status('Ingesting ' + filename + '…');
+  const fd = new FormData();
+  fd.append('file', blob, filename);
+  fd.append('engagement_id', activeId);
+  try {
+    const r = await api('/upload', { method: 'POST', body: fd });
+    status(`Indexed ${filename} — ${r.chunks_indexed} chunks.`);
+    addMsg('assistant', `📄 **${esc(filename)}** ingested: ${r.chunks_indexed} chunks indexed. Ask me to review it.`);
+  } catch (e) {
+    status('Upload failed: ' + e.message, true);
+  }
+}
+
+$('btn-attach').onclick = async () => {
+  if (!activeId) { status('Create an engagement first.', true); return; }
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_files) {
+    try {
+      const picked = await window.pywebview.api.pick_files();
+      if (!picked || !picked.length) return;
+      for (const item of picked) {
+        const bytes = Uint8Array.from(atob(item.data_b64), c => c.charCodeAt(0));
+        await uploadFileBlob(new Blob([bytes]), item.name);
+      }
+      await refreshFiles();
+    } catch (e) {
+      status('File picker failed: ' + e.message, true);
+    }
+    return;
+  }
+  $('file-input').click();
+};
+
 $('file-input').onchange = async () => {
   if (!activeId) { status('Create an engagement first.', true); return; }
   for (const file of $('file-input').files) {
-    status('Ingesting ' + file.name + '…');
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('engagement_id', activeId);
-    try {
-      const r = await api('/upload', { method: 'POST', body: fd });
-      status(`Indexed ${file.name} — ${r.chunks_indexed} chunks.`);
-      addMsg('assistant', `📄 **${esc(file.name)}** ingested: ${r.chunks_indexed} chunks indexed. Ask me to review it.`);
-    } catch (e) { status('Upload failed: ' + e.message, true); }
+    await uploadFileBlob(file, file.name);
   }
   $('file-input').value = '';
   await refreshFiles();
 };
-
 /* ---------- delete engagement dialog ---------- */
 const dlgDelEng = $('dlg-del-eng');
 
