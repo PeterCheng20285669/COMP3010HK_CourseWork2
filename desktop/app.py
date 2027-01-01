@@ -5,6 +5,7 @@ browser when pywebview is not installed.
 """
 import argparse
 import atexit
+import base64
 import os
 import html
 import sys
@@ -156,6 +157,39 @@ def _inject_external_link_handler(window) -> None:
     except Exception:
         pass
 
+class _DesktopApi:
+    """JS-to-Python bridge exposed as window.pywebview.api inside the app window."""
+
+    def __init__(self) -> None:
+        self._window = None
+
+    def set_window(self, window) -> None:
+        self._window = window
+
+    def pick_files(self) -> list[dict]:
+        if self._window is None:
+            return []
+        import webview
+
+        dialog_type = getattr(
+            getattr(webview, "FileDialog", None),
+            "OPEN",
+            getattr(webview, "OPEN_DIALOG", 10),
+        )
+        paths = self._window.create_file_dialog(dialog_type, allow_multiple=True)
+        if not paths:
+            return []
+        out = []
+        for path in paths:
+            if not path or not os.path.isfile(path):
+                continue
+            with open(path, "rb") as f:
+                raw = f.read()
+            out.append({
+                "name": os.path.basename(path),
+                "data_b64": base64.b64encode(raw).decode("ascii"),
+            })
+        return out
 
 def main() -> None:
     global _server, _server_thread
